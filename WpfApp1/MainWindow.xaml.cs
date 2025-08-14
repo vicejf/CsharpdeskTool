@@ -1,10 +1,10 @@
-﻿using System;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
+using WindowsDesktop;
 
 namespace FloatingWindowDemo
 {
@@ -13,7 +13,7 @@ namespace FloatingWindowDemo
         private Point _mouseDownPos;
         private bool _isDragging = false;
         private DateTime _mouseDownTime;
-        private double _opacityWhenMouseLeave = 0.7;
+        private double _opacityWhenMouseLeave = 0.5;
         private double _opacityWhenMouseEnter = 1.0;
 
         private IntPtr _hwnd;
@@ -29,15 +29,14 @@ namespace FloatingWindowDemo
         [DllImport("user32.dll")]
         private static extern void keybd_event(byte bVk, byte bScan, int dwFlags, int dwExtraInfo);
 
-        private const int KEYEVENTF_KEYUP = 0x0002;
-        private const byte VK_LWIN = 0x5B;
-        private const byte VK_CONTROL = 0x11;
-        private const byte VK_RIGHT = 0x27;
-
         public MainWindow()
         {
             InitializeComponent();
-            Loaded += (s, e) => _hwnd = new WindowInteropHelper(this).Handle;
+            Loaded += (s, e) => {
+                _hwnd = new WindowInteropHelper(this).Handle;
+                this.Pin();
+                AnimateWindowIn();
+            };
 
             // 初始设置
             Cursor = Cursors.Hand;
@@ -49,17 +48,20 @@ namespace FloatingWindowDemo
             MouseMove += OnMouseMove;
             MouseEnter += OnMouseEnter;
             MouseLeave += OnMouseLeave;
+            MouseRightButtonDown += OnMouseRightButtonDown;
+            MouseDown += OnMouseDown;
+        }
 
-            // 添加动画效果
-            Loaded += (s, e) => AnimateWindowIn();
-
+        private void OnMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            
+            //OnClosed(e);
         }
 
         private void OnMouseEnter(object sender, MouseEventArgs e)
         {
             // 鼠标进入时显示完整透明度
             AnimateOpacityChange(_opacityWhenMouseEnter);
-
             // 总是显示手型光标（无论是否拖动）
             Cursor = Cursors.Hand;
         }
@@ -125,21 +127,30 @@ namespace FloatingWindowDemo
             }
         }
 
+        private void OnMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.MiddleButton == MouseButtonState.Pressed)
+            {
+                // Handle the mouse wheel button press here
+                Debug.WriteLine("Mouse wheel button pressed!");
+                OnClosed(e);
+            }
+        }
+
         private void SwitchToNextDesktop()
         {
-            try
+            var desktops = VirtualDesktop.GetDesktops();
+            var currentDesktop = VirtualDesktop.Current;
+            if (desktops.Length >= 2)
             {
-                keybd_event(VK_LWIN, 0, 0, 0);
-                keybd_event(VK_CONTROL, 0, 0, 0);
-                keybd_event(VK_RIGHT, 0, 0, 0);
-
-                keybd_event(VK_RIGHT, 0, KEYEVENTF_KEYUP, 0);
-                keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
-                keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"切换桌面时出错: {ex.Message}");
+                if (desktops[0].Equals(currentDesktop))
+                {
+                    desktops[1].Switch();
+                }
+                else
+                {
+                    desktops[0].Switch();
+                }
             }
         }
 
